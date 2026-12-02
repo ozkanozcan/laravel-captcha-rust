@@ -142,7 +142,7 @@ async fn a_missing_secret_is_a_config_error() {
         .await
         .unwrap_err();
 
-    assert!(matches!(error, Error::Config(_)));
+    assert!(matches!(error, Error::NotConfigured));
 }
 
 #[tokio::test]

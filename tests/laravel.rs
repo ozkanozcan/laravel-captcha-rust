@@ -311,3 +311,111 @@ async fn templates_get_the_widget_and_script_functions() {
         .assert_see_html(r#"<div class="h-captcha" data-sitekey="site-key"></div>"#)
         .assert_see("https://js.hcaptcha.com/1/api.js");
 }
+
+#[laravel::test]
+async fn the_frameworks_http_fake_intercepts_siteverify() {
+    // No `CAPTCHA_VERIFY_URL`: the real Turnstile endpoint is what the fake must answer.
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_providers(|providers| {
+            providers.add(CaptchaServiceProvider);
+        })
+        .with_routing(|routing, _| {
+            routing.api(|route| {
+                route.post("/signup", signup);
+            });
+        })
+        .with_envs([
+            ("CAPTCHA_DRIVER", "turnstile"),
+            ("CAPTCHA_SITE_KEY", "1x00000000000000000000AA"),
+            ("CAPTCHA_SECRET", SECRET),
+        ])
+        .create();
+
+    app.scope(async || {
+        let http = laravel::http::client::fake().with(
+            "challenges.cloudflare.com/turnstile/v0/siteverify",
+            laravel::http::client::response().json(json!({"success": true, "action": "signup"})),
+        );
+
+        app.post("/api/signup")
+            .json(json!({"cf-turnstile-response": "faked-token"}))
+            .await
+            .assert_ok();
+
+        http.assert_sent_count(1);
+        http.assert_sent(|request| {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+
+            body.contains("response=faked-token") && body.contains(&format!("secret={SECRET}"))
+        });
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_faked_rejection_is_a_field_error() {
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_providers(|providers| {
+            providers.add(CaptchaServiceProvider);
+        })
+        .with_routing(|routing, _| {
+            routing.api(|route| {
+                route.post("/signup", signup);
+            });
+        })
+        .with_envs([
+            ("CAPTCHA_DRIVER", "turnstile"),
+            ("CAPTCHA_SITE_KEY", "site"),
+            ("CAPTCHA_SECRET", SECRET),
+        ])
+        .create();
+
+    app.scope(async || {
+        let _http = laravel::http::client::fake().with(
+            "challenges.cloudflare.com/turnstile/v0/siteverify",
+            laravel::http::client::response()
+                .json(json!({"success": false, "error-codes": ["invalid-input-response"]})),
+        );
+
+        app.post("/api/signup")
+            .json(json!({"cf-turnstile-response": "bad"}))
+            .await
+            .assert_status(422);
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn without_keys_verification_fails_with_a_clear_server_error() {
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_providers(|providers| {
+            providers.add(CaptchaServiceProvider);
+        })
+        .with_routing(|routing, _| {
+            routing.api(|route| {
+                route.post("/signup", signup);
+            });
+        })
+        .create();
+
+    app.scope(async || {
+        let http = laravel::http::client::fake();
+
+        app.post("/api/signup")
+            .json(json!({"cf-turnstile-response": "anything"}))
+            .await
+            .assert_status(500);
+        http.assert_nothing_sent();
+    })
+    .await;
+
+    let client = app.resolve::<CaptchaClient>().await;
+    let error = client.verify("anything", None).await.unwrap_err();
+
+    assert!(matches!(error, laravel_captcha::Error::NotConfigured));
+    assert!(error.to_string().contains("CAPTCHA_SECRET"));
+    assert!(!error.is_verification_failure());
+}

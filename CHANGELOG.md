@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/) (0.x releases may change the API between minor versions).
 
+## [0.2.0] - 2026-12-02
+
+### Added
+
+- `Transport` trait and `CaptchaClient::with_transport`. The core still sends with `reqwest`.
+- `LaravelTransport` (feature `laravel`): the service provider now sends siteverify through the framework's HTTP
+  client, so `laravel::http::client::fake()` intercepts it in application tests.
+- `Error::Transport` for failures of a non-`reqwest` transport.
+- README documents a test mode with Cloudflare Turnstile's official test keys.
+
+### Changed
+
+- Verifying without a secret now returns the typed `Error::NotConfigured` (naming `CAPTCHA_DRIVER`,
+  `CAPTCHA_SITE_KEY` and `CAPTCHA_SECRET`) instead of the generic `Error::Config(String)`, and the validation rule and
+  middleware answer `500`. Nothing is sent to a provider with empty keys. `Error` is not `#[non_exhaustive]`, so code
+  that matches it exhaustively needs the two new arms.
+- With the `laravel` feature the connect timeout (`CAPTCHA_CONNECT_TIMEOUT`) no longer applies to siteverify; the
+  request timeout does.
+
 ## [0.1.1] - 2026-12-02
 
 ### Changed

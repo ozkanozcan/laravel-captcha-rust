@@ -157,7 +157,18 @@ pub enum Error {
     /// The provider answered with something that is not a siteverify response.
     #[error("Unexpected captcha response: {0}")]
     InvalidResponse(String),
-    /// The client is not configured correctly, for example without a secret.
+    /// The request failed in a transport other than `reqwest` (for example the framework's HTTP client).
+    ///
+    /// The message never contains the request body or the secret.
+    #[error("Captcha request failed: {0}")]
+    Transport(String),
+    /// No secret is configured, so nothing can be verified. Set `CAPTCHA_DRIVER`, `CAPTCHA_SITE_KEY` and
+    /// `CAPTCHA_SECRET` (Cloudflare Turnstile's test keys work for local development and tests).
+    #[error(
+        "Captcha is not configured: set CAPTCHA_DRIVER, CAPTCHA_SITE_KEY and CAPTCHA_SECRET (Cloudflare Turnstile publishes always-pass test keys for development)."
+    )]
+    NotConfigured,
+    /// The client is not configured correctly, for example the HTTP client cannot be built.
     #[error("Invalid captcha configuration: {0}")]
     Config(String),
 }

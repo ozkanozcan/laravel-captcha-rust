@@ -10,8 +10,10 @@ mod provider;
 mod rule;
 #[cfg(feature = "minijinja")]
 mod templates;
+mod transport;
 
 pub use config::CaptchaConfig;
 pub use middleware::RequireCaptcha;
 pub use provider::CaptchaServiceProvider;
 pub use rule::Captcha;
+pub use transport::LaravelTransport;

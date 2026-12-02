@@ -5,8 +5,10 @@ use ::laravel::foundation::ServiceProvider;
 use crate::client::CaptchaClient;
 use crate::integration::config::CaptchaConfig;
 use crate::integration::ip::RememberClientIp;
+use crate::integration::transport::LaravelTransport;
 
-/// Registers the `captcha` config section, the [`CaptchaClient`] singleton, the middleware that
+/// Registers the `captcha` config section, the [`CaptchaClient`] singleton (it sends through the framework's HTTP
+/// client, so `laravel::http::client::fake()` fakes siteverify in tests), the middleware that
 /// remembers the visitor's IP for the validation rule and the template functions.
 ///
 /// ```ignore
@@ -38,7 +40,7 @@ impl ServiceProvider for CaptchaServiceProvider {
         app.singleton(async |app| {
             let settings = app.config().section::<CaptchaConfig>().settings();
 
-            Ok(CaptchaClient::new(settings)?)
+            Ok(CaptchaClient::with_transport(settings, LaravelTransport))
         });
 
         app.discover(env!("CARGO_CRATE_NAME"));

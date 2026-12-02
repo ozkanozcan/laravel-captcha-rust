@@ -19,9 +19,9 @@ pub mod widget;
 #[cfg(feature = "laravel")]
 pub mod integration;
 
-pub use client::{CaptchaClient, Check, Verification};
+pub use client::{CaptchaClient, Check, Transport, TransportFuture, TransportResponse, Verification};
 pub use error::{Error, ErrorCode, Result};
 pub use settings::{Driver, Settings, UnknownDriver};
 
 #[cfg(feature = "laravel")]
-pub use integration::{Captcha, CaptchaConfig, CaptchaServiceProvider, RequireCaptcha};
+pub use integration::{Captcha, CaptchaConfig, CaptchaServiceProvider, LaravelTransport, RequireCaptcha};

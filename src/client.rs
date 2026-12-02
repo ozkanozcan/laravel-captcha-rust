@@ -1,7 +1,11 @@
 //! The siteverify client (`CaptchaClient`).
 
+use std::fmt;
+use std::future::Future;
 use std::net::IpAddr;
-use std::sync::Once;
+use std::pin::Pin;
+use std::sync::{Arc, Once};
+use std::time::Duration;
 
 use serde::Deserialize;
 
@@ -87,6 +91,49 @@ struct SiteVerifyResponse {
     error_codes: Vec<String>,
 }
 
+/// What a [`Transport`] got back from the siteverify endpoint.
+#[derive(Debug, Clone)]
+pub struct TransportResponse {
+    /// The HTTP status code.
+    pub status: u16,
+    /// The raw response body.
+    pub body: Vec<u8>,
+}
+
+/// The boxed future a [`Transport`] returns.
+pub type TransportFuture<'a> = Pin<Box<dyn Future<Output = Result<TransportResponse>> + Send + 'a>>;
+
+/// Sends the siteverify form. The default transport uses `reqwest`; the `laravel` integration plugs in
+/// the framework's HTTP client so `laravel::http::client::fake()` works in application tests.
+///
+/// Implementations must not put the form (it holds the secret) into logs or errors.
+pub trait Transport: Send + Sync + fmt::Debug + 'static {
+    /// POST `form` as `application/x-www-form-urlencoded` to `url`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Timeout`] when `timeout` passes, [`Error::Transport`] or [`Error::Http`] for other failures. An
+    /// HTTP error status is not an error here; return it in the response.
+    fn post_form<'a>(&'a self, url: &'a str, form: &'a [(&'a str, String)], timeout: Duration) -> TransportFuture<'a>;
+}
+
+#[derive(Debug, Clone)]
+struct ReqwestTransport {
+    http: reqwest::Client,
+}
+
+impl Transport for ReqwestTransport {
+    fn post_form<'a>(&'a self, url: &'a str, form: &'a [(&'a str, String)], timeout: Duration) -> TransportFuture<'a> {
+        Box::pin(async move {
+            let response = self.http.post(url).timeout(timeout).form(form).send().await?;
+            let status = response.status().as_u16();
+            let body = response.bytes().await?.to_vec();
+
+            Ok(TransportResponse { status, body })
+        })
+    }
+}
+
 /// Verifies captcha tokens against the configured provider.
 ///
 /// Cheap to clone; clones share one connection pool. The secret is never logged, never part of an
@@ -94,7 +141,7 @@ struct SiteVerifyResponse {
 #[derive(Clone, Debug)]
 pub struct CaptchaClient {
     settings: Settings,
-    http: reqwest::Client,
+    transport: Arc<dyn Transport>,
 }
 
 impl CaptchaClient {
@@ -112,7 +159,19 @@ impl CaptchaClient {
             .build()
             .map_err(|error| Error::Config(error.without_url().to_string()))?;
 
-        Ok(Self { settings, http })
+        Ok(Self {
+            settings,
+            transport: Arc::new(ReqwestTransport { http }),
+        })
+    }
+
+    /// Build a client that sends siteverify requests through this transport instead of `reqwest`.
+    #[must_use]
+    pub fn with_transport(settings: Settings, transport: impl Transport) -> Self {
+        Self {
+            settings,
+            transport: Arc::new(transport),
+        }
     }
 
     /// The settings this client was built with.
@@ -156,7 +215,7 @@ impl CaptchaClient {
     ///
     /// # Errors
     ///
-    /// [`Error::MissingToken`] for an empty token, [`Error::Config`] without a secret,
+    /// [`Error::MissingToken`] for an empty token, [`Error::NotConfigured`] without a secret,
     /// [`Error::Timeout`] / [`Error::Http`] / [`Error::InvalidResponse`] when the provider cannot
     /// be reached or answers nonsense, and the verification failures documented on [`Error`].
     pub async fn check(&self, check: Check<'_>) -> Result<Verification> {
@@ -167,7 +226,7 @@ impl CaptchaClient {
         }
 
         if self.settings.secret.is_empty() {
-            return Err(Error::Config("CAPTCHA_SECRET is not set.".to_owned()));
+            return Err(Error::NotConfigured);
         }
 
         let response = self.siteverify(token, check.remote_ip).await?;
@@ -199,14 +258,12 @@ impl CaptchaClient {
             form.push(("sitekey", self.settings.site_key.clone()));
         }
 
-        let response = self.http.post(url).form(&form).send().await?;
-        let status = response.status();
-        let body = response.bytes().await?;
+        let TransportResponse { status, body } = self.transport.post_form(url, &form, self.settings.timeout).await?;
 
         let parsed: SiteVerifyResponse = serde_json::from_slice(&body)
             .map_err(|_| Error::InvalidResponse(format!("HTTP {status} without a siteverify JSON body")))?;
 
-        if !status.is_success() && parsed.success {
+        if !(200..300).contains(&status) && parsed.success {
             return Err(Error::InvalidResponse(format!("HTTP {status} with success: true")));
         }
 
