@@ -1,0 +1,42 @@
+[package]
+name = "laravel-captcha"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+authors = ["Özkan Özcan"]
+description = "OzSuite: reCAPTCHA v2/v3, Cloudflare Turnstile and hCaptcha verification for Laravel Rust: validation rule, middleware and widget helper"
+repository = "https://github.com/ozkanozcan/laravel-captcha-rust"
+documentation = "https://docs.rs/laravel-captcha"
+readme = "README.md"
+keywords = ["laravel", "captcha", "recaptcha", "turnstile", "ozsuite"]
+categories = ["web-programming", "authentication"]
+include = ["src/**", "examples/**", "tests/**", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[features]
+default = ["laravel", "minijinja"]
+# The Laravel Rust integration: config section, provider, validation rule, middleware.
+laravel = ["dep:laravel-rust"]
+# Registers the `captcha_script()` and `captcha_widget()` template functions.
+minijinja = ["laravel", "laravel-rust/minijinja"]
+
+[dependencies]
+laravel-rust = { version = "0.1", default-features = false, optional = true }
+# Same HTTP and TLS stack as laravel-rust, so applications compile one copy of each.
+reqwest = { version = "0.13", default-features = false, features = ["json", "form", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+wiremock = "0.6"
+
+[[example]]
+name = "verify"
+
+[[example]]
+name = "laravel"
+required-features = ["laravel"]
