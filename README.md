@@ -1,6 +1,6 @@
 # laravel-captcha
 
-> Part of **OzSuite**, open-source packages for Laravel Rust by Özkan Özcan. See [all OzSuite packages](https://github.com/ozkanozcan/laravel-rust-packages).
+> Part of **OzSuite**, open-source packages for Laravel Rust by Özkan Özcan. A community package, not an official Laravel package. See [all OzSuite packages](https://github.com/ozkanozcan/laravel-rust-packages).
 
 Captcha verification for [Laravel Rust](https://laravel.com/rust): Google reCAPTCHA v2 and v3, Cloudflare Turnstile and
 hCaptcha behind one config switch, with a validation rule, a middleware and a template helper. It is the Rust
