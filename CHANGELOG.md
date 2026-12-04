@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/) (0.x releases may change the API between minor versions).
 
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- Image captcha, the Laravel Rust counterpart of `mews/captcha` (feature `image`, on by default):
+  - `ImageCaptcha` generator with the presets `default`, `flat`, `mini`, `inverse` and `math`, all their options, custom
+    presets, fonts and background directories, JPEG and PNG output, two bundled OFL fonts.
+  - `Answer` (salted SHA-256, constant-time comparison) and `MemoryStore` for use without the framework.
+  - With `laravel`: `ImageCaptchaConfig` (`CAPTCHA_IMAGE_*`), the routes `GET /captcha/{config?}` (session) and
+    `GET /captcha/api/{config?}` (key, img, sensitive; cache), the `CaptchaImage` and `CaptchaImageApi` validation
+    rules, `captcha_check()`, `captcha_api_check()`, `captcha_src()`, `captcha_img()` and the matching template
+    functions.
+- `NOTICE` with the mews/captcha license and the font licenses.
+- Examples `image` and `laravel_image`.
+
+### Changed
+
+- The `laravel` feature now depends on `tokio` (feature `rt`), used to hand the request's session to validation rules.
+- The default feature set includes `image`. Use `default-features = false, features = ["laravel", "minijinja"]` for the
+  previous footprint.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added

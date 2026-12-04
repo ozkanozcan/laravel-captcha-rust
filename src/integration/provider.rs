@@ -43,6 +43,47 @@ impl ServiceProvider for CaptchaServiceProvider {
             Ok(CaptchaClient::with_transport(settings, LaravelTransport))
         });
 
+        #[cfg(feature = "image")]
+        register_image(app);
+
         app.discover(env!("CARGO_CRATE_NAME"));
     }
+}
+
+/// The image captcha: the generator service, the routes, the middleware that gives rules the session and the
+/// template functions. Nothing is registered but the service when `CAPTCHA_IMAGE_DISABLE` is on.
+#[cfg(feature = "image")]
+fn register_image(app: &mut Registrar) {
+    use crate::image_captcha::ImageCaptcha;
+    use crate::integration::image_config::ImageCaptchaConfig;
+    use crate::integration::image_helpers::RememberSession;
+    use crate::integration::image_routes;
+
+    let config = app.config().section::<ImageCaptchaConfig>().clone();
+
+    app.singleton(async |app| -> ::laravel::Result<ImageCaptcha> {
+        app.config()
+            .section::<ImageCaptchaConfig>()
+            .build()
+            .map_err(image_routes::infrastructure)
+    });
+
+    if config.disable {
+        return;
+    }
+
+    let prefix = config.prefix().to_owned();
+
+    app.middleware().web(|web| {
+        web.append(RememberSession);
+    });
+    let routes = prefix.clone();
+
+    app.routing().web(move |route| {
+        route.get(&format!("/{routes}/api/{{config?}}"), image_routes::api);
+        route.get(&format!("/{routes}/{{config?}}"), image_routes::show);
+    });
+
+    #[cfg(feature = "minijinja")]
+    crate::integration::image_templates::register(app, prefix);
 }
