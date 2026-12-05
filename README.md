@@ -10,7 +10,7 @@ Laravel Rust counterpart of [`mews/captcha`](https://github.com/mewebstudio/capt
 [`anhskohbo/no-captcha`](https://github.com/anhskohbo/no-captcha) and of
 [`ryangjchandler/laravel-cloudflare-turnstile`](https://github.com/ryangjchandler/laravel-cloudflare-turnstile).
 
-> **Beta notice.** Laravel Rust (`laravel-rust` 0.1.x) is pre-1.0 and its API may change. All framework code lives in
+> **Beta notice.** Laravel Rust (`laravel-rust` 0.1.x and 0.2.x) is pre-1.0 and its API may change. All framework code lives in
 > the `integration` module behind the `laravel` feature, so a framework change only touches that layer. The verification
 > client does not depend on the framework.
 
