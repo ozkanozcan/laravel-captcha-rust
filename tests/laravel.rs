@@ -80,6 +80,7 @@ async fn the_config_section_reads_the_environment() {
             ("CAPTCHA_SCORE_THRESHOLD", "0.8"),
             ("CAPTCHA_EXPECTED_ACTION", "login"),
             ("CAPTCHA_HOSTNAME", "example.com"),
+            ("CAPTCHA_HOSTNAMES", " www.example.com, ,api.example.com "),
             ("CAPTCHA_SEND_IP", "false"),
             ("CAPTCHA_LANGUAGE", "tr"),
         ])
@@ -93,6 +94,7 @@ async fn the_config_section_reads_the_environment() {
     assert!((settings.score_threshold - 0.8).abs() < f32::EPSILON);
     assert_eq!(settings.expected_action.as_deref(), Some("login"));
     assert_eq!(settings.hostname.as_deref(), Some("example.com"));
+    assert_eq!(settings.hostnames, ["www.example.com", "api.example.com"]);
     assert!(!settings.send_ip);
     assert_eq!(settings.language.as_deref(), Some("tr"));
     assert_eq!(settings.timeout.as_secs(), 1);
@@ -161,6 +163,37 @@ async fn the_rule_rejects_a_failed_token_as_a_field_error() {
         .await
         .assert_status(422)
         .assert_invalid_messages(&[("g-recaptcha-response", "captcha verification failed")]);
+}
+
+#[laravel::test]
+async fn the_configured_hostname_list_applies_to_the_rule() {
+    for (host, status) in [("example.com", 200), ("www.example.com", 200), ("evil.example", 422)] {
+        let server = MockServer::start().await;
+        provider_says(&server, json!({"success": true, "hostname": host})).await;
+        let app = configure("recaptcha", &server)
+            .with_env("CAPTCHA_HOSTNAMES", "example.com,www.example.com")
+            .create();
+
+        app.post("/api/login")
+            .json(json!({"email": "a@example.com", "g-recaptcha-response": "t"}))
+            .await
+            .assert_status(status);
+    }
+}
+
+#[laravel::test]
+async fn a_non_200_success_answer_is_a_provider_failure_not_a_pass() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({"success": true})))
+        .mount(&server)
+        .await;
+    let app = configure("recaptcha", &server).create();
+
+    app.post("/api/login")
+        .json(json!({"email": "a@example.com", "g-recaptcha-response": "t"}))
+        .await
+        .assert_status(503);
 }
 
 #[laravel::test]

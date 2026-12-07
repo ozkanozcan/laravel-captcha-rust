@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/) (0.x releases may change the API between minor versions).
 
+## [0.3.2] - 2026-12-07
+
+### Added
+
+- Several expected hostnames. `Settings::hostnames(["example.com", "www.example.com"])`, `Check::hostnames(..)` and
+  `Captcha::hostnames(..)` take an allow list; the hostname in the provider's answer must match one entry (still
+  case-insensitive, trailing dot ignored), otherwise `Error::HostnameMismatch` (its `expected` lists them joined by
+  `, `). `Settings::hostname` and `Check::hostname` keep working and count as one entry; set together with the list,
+  the configured single hostname and the list combine, and a per-call value replaces the configured ones.
+- `CAPTCHA_HOSTNAMES` (`CaptchaConfig::hostnames`, `Settings::hostnames`): comma separated allow list, whitespace and
+  empty entries ignored.
+
+### Changed
+
+- Behavior change: the siteverify answer must be HTTP 200 to count. Before, any 2xx status with `success: true` was
+  accepted; now 201, 204 and every other non-200 status with `success: true` is `Error::InvalidResponse` (a failure
+  that is not the visitor's fault, a `503` through the validation rule), so verification fails closed. The providers
+  answer verification with 200, so nothing changes for them. A non-200 answer with `success: false` still yields
+  `Error::Rejected` with its error codes.
+- `Settings` and `CaptchaConfig` have a new public field `hostnames`; code that builds them with a struct literal
+  without `..Default::default()` must add it.
+
 ## [0.3.1] - 2026-12-05
 
 ### Changed

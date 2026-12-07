@@ -28,6 +28,7 @@ pub struct Captcha {
     action: Option<String>,
     min_score: Option<f32>,
     hostname: Option<String>,
+    hostnames: Vec<String>,
 }
 
 impl Captcha {
@@ -63,6 +64,17 @@ impl Captcha {
         self.hostname = Some(hostname.into());
         self
     }
+
+    /// Allow these hostnames for this field, instead of the configured ones.
+    #[must_use]
+    pub fn hostnames<I, S>(mut self, hostnames: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.hostnames = hostnames.into_iter().map(Into::into).collect();
+        self
+    }
 }
 
 impl ValidationRule for Captcha {
@@ -84,6 +96,9 @@ impl ValidationRule for Captcha {
         }
         if let Some(hostname) = &self.hostname {
             check = check.hostname(hostname);
+        }
+        if !self.hostnames.is_empty() {
+            check = check.hostnames(self.hostnames.iter().map(String::as_str));
         }
 
         match client.check(check).await {

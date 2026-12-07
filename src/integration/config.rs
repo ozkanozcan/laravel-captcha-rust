@@ -29,6 +29,10 @@ pub struct CaptchaConfig {
     /// Hostname every token must have been solved on.
     #[env("CAPTCHA_HOSTNAME")]
     pub hostname: Option<String>,
+    /// More allowed hostnames, comma separated: `example.com,www.example.com`. Together with
+    /// `CAPTCHA_HOSTNAME` this is the allow list.
+    #[env("CAPTCHA_HOSTNAMES")]
+    pub hostnames: Option<String>,
     /// Send the visitor's IP address to the provider.
     #[env("CAPTCHA_SEND_IP", default = true)]
     pub send_ip: bool,
@@ -83,6 +87,15 @@ impl CaptchaConfig {
             score_threshold: self.score_threshold,
             expected_action: non_empty(&self.expected_action),
             hostname: non_empty(&self.hostname),
+            hostnames: self
+                .hostnames
+                .as_deref()
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .collect(),
             send_ip: self.send_ip,
             verify_url: non_empty(&self.verify_url),
             timeout: self.timeout.into(),

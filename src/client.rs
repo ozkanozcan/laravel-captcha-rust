@@ -34,6 +34,7 @@ pub struct Check<'a> {
     action: Option<&'a str>,
     min_score: Option<f32>,
     hostname: Option<&'a str>,
+    hostnames: Vec<&'a str>,
 }
 
 impl<'a> Check<'a> {
@@ -67,10 +68,18 @@ impl<'a> Check<'a> {
         self
     }
 
-    /// The hostname the token must have been solved on, instead of the configured one.
+    /// The hostname the token must have been solved on, instead of the configured ones.
     #[must_use]
     pub fn hostname(mut self, hostname: &'a str) -> Self {
         self.hostname = Some(hostname);
+        self
+    }
+
+    /// The hostnames the token may have been solved on, instead of the configured ones. Adds to
+    /// [`hostname`](Self::hostname) when both are given.
+    #[must_use]
+    pub fn hostnames(mut self, hostnames: impl IntoIterator<Item = &'a str>) -> Self {
+        self.hostnames = hostnames.into_iter().collect();
         self
     }
 }
@@ -263,8 +272,12 @@ impl CaptchaClient {
         let parsed: SiteVerifyResponse = serde_json::from_slice(&body)
             .map_err(|_| Error::InvalidResponse(format!("HTTP {status} without a siteverify JSON body")))?;
 
-        if !(200..300).contains(&status) && parsed.success {
-            return Err(Error::InvalidResponse(format!("HTTP {status} with success: true")));
+        // The providers answer a verification with exactly 200. Any other status that claims success (201, 204
+        // behind a proxy, a redirect page) is not a verification result, so it fails closed.
+        if status != 200 && parsed.success {
+            return Err(Error::InvalidResponse(format!(
+                "HTTP {status} with success: true, expected HTTP 200"
+            )));
         }
 
         Ok(parsed)
@@ -283,21 +296,20 @@ impl CaptchaClient {
 
         let driver = self.settings.driver;
 
-        let expected_hostname = check
-            .hostname
-            .or(self.settings.hostname.as_deref())
-            .filter(|hostname| !hostname.is_empty());
+        let allowed = self.allowed_hostnames(check);
 
-        if let Some(expected) = expected_hostname {
+        if !allowed.is_empty() {
             let matches = response.hostname.as_deref().is_some_and(|actual| {
-                actual
-                    .trim_end_matches('.')
-                    .eq_ignore_ascii_case(expected.trim_end_matches('.'))
+                allowed.iter().any(|expected| {
+                    actual
+                        .trim_end_matches('.')
+                        .eq_ignore_ascii_case(expected.trim_end_matches('.'))
+                })
             });
 
             if !matches {
                 return Err(Error::HostnameMismatch {
-                    expected: expected.to_owned(),
+                    expected: allowed.join(", "),
                     actual: response.hostname,
                 });
             }
@@ -335,6 +347,28 @@ impl CaptchaClient {
             hostname: response.hostname,
             challenge_ts: response.challenge_ts,
         })
+    }
+}
+
+impl CaptchaClient {
+    /// The hostnames a token may carry: the call's own when it names any, else the configured ones. Empty
+    /// entries are ignored; an empty list means the hostname is not checked.
+    fn allowed_hostnames<'a>(&'a self, check: &'a Check<'_>) -> Vec<&'a str> {
+        let per_call = check.hostname.into_iter().chain(check.hostnames.iter().copied());
+        let configured = self
+            .settings
+            .hostname
+            .as_deref()
+            .into_iter()
+            .chain(self.settings.hostnames.iter().map(String::as_str));
+
+        let mut allowed: Vec<&str> = per_call.map(str::trim).filter(|name| !name.is_empty()).collect();
+
+        if allowed.is_empty() {
+            allowed = configured.map(str::trim).filter(|name| !name.is_empty()).collect();
+        }
+
+        allowed
     }
 }
 

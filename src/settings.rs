@@ -97,6 +97,9 @@ pub struct Settings {
     pub expected_action: Option<String>,
     /// Hostname every token must have been solved on, when set (`CAPTCHA_HOSTNAME`).
     pub hostname: Option<String>,
+    /// More hostnames a token may have been solved on (`CAPTCHA_HOSTNAMES`, comma separated). Together with
+    /// `hostname` this is the allow list: the answer's hostname must match one of them.
+    pub hostnames: Vec<String>,
     /// Send the visitor's IP to the provider (`CAPTCHA_SEND_IP`).
     pub send_ip: bool,
     /// Siteverify URL override for proxies, the Turnstile China endpoint and tests (`CAPTCHA_VERIFY_URL`).
@@ -122,6 +125,7 @@ impl Default for Settings {
             score_threshold: 0.5,
             expected_action: None,
             hostname: None,
+            hostnames: Vec::new(),
             send_ip: true,
             verify_url: None,
             timeout: Duration::from_secs(10),
@@ -149,6 +153,7 @@ impl fmt::Debug for Settings {
             .field("score_threshold", &self.score_threshold)
             .field("expected_action", &self.expected_action)
             .field("hostname", &self.hostname)
+            .field("hostnames", &self.hostnames)
             .field("send_ip", &self.send_ip)
             .field("verify_url", &self.verify_url)
             .field("timeout", &self.timeout)
@@ -182,10 +187,24 @@ impl Settings {
         self
     }
 
-    /// Require every token to have been solved on this hostname.
+    /// Require every token to have been solved on this hostname. Use [`hostnames`](Self::hostnames) for several.
     #[must_use]
     pub fn hostname(mut self, hostname: impl Into<String>) -> Self {
         self.hostname = Some(hostname.into());
+        self
+    }
+
+    /// Allow tokens solved on any of these hostnames, in addition to [`hostname`](Self::hostname) if set.
+    ///
+    /// Matching ignores case and a trailing dot. A token solved on any other hostname is rejected with
+    /// [`Error::HostnameMismatch`](crate::Error::HostnameMismatch).
+    #[must_use]
+    pub fn hostnames<I, S>(mut self, hostnames: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.hostnames = hostnames.into_iter().map(Into::into).collect();
         self
     }
 

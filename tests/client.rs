@@ -291,6 +291,112 @@ async fn hcaptcha_sends_the_site_key_and_maps_its_codes() {
     client(Driver::Hcaptcha, &ok).await.verify("t", None).await.unwrap();
 }
 
+async fn client_with(server: &MockServer, configure: impl FnOnce(Settings) -> Settings) -> CaptchaClient {
+    let settings = Settings::new(Driver::Turnstile, "site-key", SECRET)
+        .verify_url(format!("{}/siteverify", server.uri()))
+        .timeouts(Duration::from_millis(400), Duration::from_millis(400));
+
+    CaptchaClient::new(configure(settings)).expect("client")
+}
+
+#[tokio::test]
+async fn any_hostname_on_the_allow_list_passes() {
+    let server = MockServer::start().await;
+    let client = client_with(&server, |s| s.hostnames(["example.com", "www.example.com"])).await;
+
+    for host in ["example.com", "WWW.Example.com.", "www.example.com"] {
+        server.reset().await;
+        mount(&server, json!({"success": true, "hostname": host})).await;
+        client.verify("t", None).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_hostname_outside_the_allow_list_fails() {
+    let server = MockServer::start().await;
+    let client = client_with(&server, |s| s.hostnames(["example.com", "www.example.com"])).await;
+
+    for body in [
+        json!({"success": true, "hostname": "evil.example"}),
+        json!({"success": true, "hostname": "notexample.com"}),
+        json!({"success": true}),
+    ] {
+        server.reset().await;
+        mount(&server, body).await;
+        let error = client.verify("t", None).await.unwrap_err();
+
+        assert!(
+            matches!(&error, Error::HostnameMismatch { expected, .. } if expected == "example.com, www.example.com")
+        );
+        assert!(error.is_verification_failure());
+    }
+}
+
+#[tokio::test]
+async fn the_single_hostname_and_the_list_combine() {
+    let server = MockServer::start().await;
+    mount(&server, json!({"success": true, "hostname": "www.example.com"})).await;
+
+    let both = client_with(&server, |s| s.hostname("example.com").hostnames(["www.example.com"])).await;
+    both.verify("t", None).await.unwrap();
+
+    let single = client_with(&server, |s| s.hostname("example.com")).await;
+    assert!(matches!(
+        single.verify("t", None).await.unwrap_err(),
+        Error::HostnameMismatch { .. }
+    ));
+
+    // Blank entries never turn the check into "match anything" or "match nothing".
+    let blank = client_with(&server, |s| s.hostnames(["", "  "])).await;
+    blank.verify("t", None).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_check_can_override_the_configured_hostnames() {
+    let server = MockServer::start().await;
+    mount(&server, json!({"success": true, "hostname": "other.test"})).await;
+    let client = client_with(&server, |s| s.hostnames(["example.com"])).await;
+
+    assert!(client.verify("t", None).await.is_err());
+    client
+        .check(Check::new("t").hostnames(["a.test", "other.test"]))
+        .await
+        .unwrap();
+    assert!(client.check(Check::new("t").hostnames(["a.test"])).await.is_err());
+}
+
+#[tokio::test]
+async fn only_http_200_counts_as_a_verification() {
+    let server = MockServer::start().await;
+    let client = client(Driver::Turnstile, &server).await;
+
+    for status in [201_u16, 202, 204, 206] {
+        server.reset().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(status).set_body_json(json!({"success": true})))
+            .mount(&server)
+            .await;
+
+        let error = client.verify("t", None).await.unwrap_err();
+        assert!(matches!(error, Error::InvalidResponse(_)), "status {status}");
+        assert!(!error.is_verification_failure());
+    }
+
+    server.reset().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        client.verify("t", None).await.unwrap_err(),
+        Error::InvalidResponse(_)
+    ));
+
+    server.reset().await;
+    mount(&server, json!({"success": true})).await;
+    client.verify("t", None).await.unwrap();
+}
+
 #[tokio::test]
 async fn a_slow_provider_times_out() {
     let server = MockServer::start().await;

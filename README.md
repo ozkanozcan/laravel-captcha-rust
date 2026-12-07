@@ -173,6 +173,7 @@ app.singleton(async |_| Ok(ImageCaptcha::new().preset("default", Options::preset
 | `CAPTCHA_SCORE_THRESHOLD` | `0.5` | Minimum reCAPTCHA v3 score. |
 | `CAPTCHA_EXPECTED_ACTION` | none | Action every token must carry (v3, Turnstile). |
 | `CAPTCHA_HOSTNAME` | none | Hostname every token must have been solved on. |
+| `CAPTCHA_HOSTNAMES` | none | Comma separated allow list, such as `example.com,www.example.com`. Combines with `CAPTCHA_HOSTNAME`; the answer's hostname must match one entry (case-insensitive). |
 | `CAPTCHA_SEND_IP` | `true` | Send the visitor's IP (`remoteip`). |
 | `CAPTCHA_VERIFY_URL` | provider default | Siteverify override (proxy, Turnstile China endpoint, tests). |
 | `CAPTCHA_TIMEOUT` | `10` | Request timeout in seconds. |
@@ -204,7 +205,8 @@ pub struct Login {
 }
 ```
 
-Variants: `Captcha::action("login")`, `.min_score(0.7)`, `.hostname("example.com")` and the framework's
+Variants: `Captcha::action("login")`, `.min_score(0.7)`, `.hostname("example.com")`,
+`.hostnames(["example.com", "www.example.com"])` and the framework's
 `.message("...")`. The rule also runs on a missing token. A failed check is a field error (422). A broken setup (wrong
 secret, provider down, timeout) is a 500 or 503 instead of blaming the visitor.
 
@@ -248,6 +250,13 @@ match client.check(Check::new(&token).remote_ip(ip).action("login")).await {
 
 `Error` variants: `MissingToken`, `Rejected { codes }` (with typed `ErrorCode`), `LowScore`, `MissingScore`,
 `ActionMismatch`, `HostnameMismatch`, `Timeout`, `Http`, `Transport`, `InvalidResponse`, `NotConfigured`, `Config`.
+
+Several hostnames: `Settings::hostnames(["example.com", "www.example.com"])` (or `CAPTCHA_HOSTNAMES`) and
+`Check::hostnames(..)` take an allow list. A token solved on a hostname outside it fails with
+`HostnameMismatch`. The comparison ignores case and a trailing dot; `hostname(..)` stays a one-entry list.
+
+The siteverify answer must be HTTP 200: a `success: true` body behind any other status (201, 204, ...) is an
+`InvalidResponse`, so the check fails closed. This is not configurable; the providers answer with 200.
 
 Without any secret configured nothing is verified: `check` returns `Error::NotConfigured` instead of calling a
 provider with empty keys. Use `CaptchaClient::with_transport(settings, transport)` to plug in your own HTTP stack
