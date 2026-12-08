@@ -1,6 +1,6 @@
 [package]
 name = "laravel-captcha"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -23,7 +23,7 @@ laravel = ["dep:laravel-rust", "dep:tokio"]
 minijinja = ["laravel", "laravel-rust/minijinja"]
 
 [dependencies]
-laravel-rust = { version = ">=0.1, <0.3", default-features = false, optional = true }
+laravel-rust = { version = ">=0.1, <0.4", default-features = false, optional = true }
 # Same HTTP and TLS stack as laravel-rust, so applications compile one copy of each.
 reqwest = { version = "0.13", default-features = false, features = ["json", "form", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
